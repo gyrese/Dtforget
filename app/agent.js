@@ -9,6 +9,7 @@ import { pipeline } from 'node:stream/promises';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPyWorker } from './pyworker.js';
+import { makeLightVideo } from './light-video.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const server = (process.env.PUBLISH_URL || '').replace(/\/+$/, '');
@@ -28,8 +29,8 @@ async function download(id, dir) {
   const ext = /^\.[a-z0-9]{1,5}$/.test(res.headers.get('x-source-ext') || '') ? res.headers.get('x-source-ext') : '.bin';
   await pipeline(Readable.fromWeb(res.body), createWriteStream(join(dir, 'source' + ext)));
 }
-async function upload(id, dir, name) {
-  const res = await fetch(`${server}/api/agent/${id}/${name}`, { method: 'PUT', headers: { ...auth, 'Content-Type': 'application/octet-stream' }, body: readFileSync(join(dir, name)), signal: AbortSignal.timeout(name === 'source.mp4' ? 1800000 : 300000) });
+async function upload(id, dir, name, file = join(dir, name)) {
+  const res = await fetch(`${server}/api/agent/${id}/${name}`, { method: 'PUT', headers: { ...auth, 'Content-Type': 'application/octet-stream' }, body: readFileSync(file), signal: AbortSignal.timeout(name === 'source.mp4' ? 1800000 : 300000) });
   if (!res.ok) throw new Error('Le PC n’a pas pu renvoyer le résultat au serveur.');
 }
 
@@ -45,7 +46,9 @@ async function handle(job, step) {
     const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', join(dir, 'audio.wav'), '-c:a', 'libmp3lame', '-b:a', '128k', join(dir, 'preview.mp3')]);
     if (r.status !== 0) throw new Error('Conversion de l’aperçu impossible (ffmpeg).');
     step('return');
-    for (const name of ['preview.mp3', 'info.json', ...(done.lyrics ? ['words.json'] : []), ...(job.url ? ['source.mp4'] : [])]) await upload(job.id, dir, name);
+    for (const name of ['preview.mp3', 'info.json', ...(done.lyrics ? ['words.json'] : [])]) await upload(job.id, dir, name);
+    // la vidéo YouTube ne sert en ligne que de fond : elle part allégée (720p, muette), l'originale reste sur ce PC
+    if (job.url) await upload(job.id, dir, 'source.mp4', await makeLightVideo(join(dir, 'source.mp4'), join(dir, 'background.mp4')));
     return done;
   }
   // les pistes séparées restent sur ce PC : sans elles, il faut refaire l'analyse
