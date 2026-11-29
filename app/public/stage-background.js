@@ -32,6 +32,13 @@ function createStageBackground(layer, audio) {
   };
   function clear() {
     generation++;
+    // une vidéo simplement retirée de la page continue de se télécharger : sans site en HTTP/2,
+    // le navigateur n'ouvre que 6 connexions et l'audio des manches suivantes ne part plus
+    if (media instanceof HTMLMediaElement || media instanceof HTMLImageElement) {
+      if (media instanceof HTMLMediaElement) media.pause();
+      media.removeAttribute('src');
+      if (media instanceof HTMLMediaElement) media.load();
+    }
     config = media = null;
     if (player) player.destroy();
     player = null;
