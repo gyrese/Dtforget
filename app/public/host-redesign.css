@@ -227,3 +227,111 @@ h1[tabindex="-1"]:focus,[tabindex="-1"]:focus:not(button){outline:none}
 
 .song-pagination:not([hidden]){display:flex;justify-content:center;align-items:center;gap:12px;margin-top:12px}
 .song-pagination span{color:var(--muted);font-size:13px}
+
+/* Bouton ✕ « quitter la partie » et sa confirmation, pendant une partie */
+.game-controls{display:flex;align-items:center;gap:12px;margin-left:auto;flex-shrink:0}
+.game-controls[hidden]{display:none}
+.quit-game{position:fixed;top:10px;right:10px;z-index:20;width:30px;height:30px;display:grid;place-items:center;padding:0;border:1px solid #ffffff30;border-radius:50%;background:#0008;color:#fff;font:600 14px/1 var(--f-text);cursor:pointer;opacity:0;pointer-events:none;transition:opacity .4s,background .2s}
+.quit-game[hidden]{display:none}
+.pointer-active .quit-game{opacity:.5;pointer-events:auto}
+.pointer-active .quit-game:hover,.quit-game:focus-visible{opacity:1;pointer-events:auto;background:var(--live);border-color:var(--live)}
+.quit-game:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.quit-dialog{max-width:min(560px,92vw);padding:32px 34px;border:1px solid var(--rule-strong);border-radius:var(--r-lg);background:var(--deck);color:var(--chalk);box-shadow:0 30px 80px #000a}
+.quit-dialog::backdrop{background:#05030ccc;backdrop-filter:blur(4px)}
+.quit-dialog h2{margin:0 0 12px;font:900 34px/1.1 var(--f-display)}
+.quit-dialog p{margin:0 0 18px;color:var(--haze);font-size:18px;line-height:1.5}
+.quit-dialog .quit-error{color:var(--live);font-weight:700}
+.quit-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:14px;margin-top:8px}
+.quit-actions .btn{background:var(--live);color:#fff;box-shadow:0 8px 24px #ff5a6650}
+
+#detail-songs,#song-picker {
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,245px),1fr));
+  gap:14px;max-height:none;height:auto;overflow:visible;padding:8px 0 16px;background:none;border:0;
+}
+#detail-songs .song-tile,#song-picker .song-option {
+  display:grid;align-content:center;gap:8px;min-width:0;margin:0;padding:12px;
+  border:1px solid #64576e;border-radius:12px;
+  background:linear-gradient(145deg,#332c3b,#201d28 72%);
+  box-shadow:inset 0 1px #ffffff24,0 4px #100d17,0 7px 14px #0004;
+}
+#detail-songs .song-tile::before {content:none}
+.record-face {display:grid;grid-template-columns:72px minmax(0,1fr);gap:14px;align-items:center;min-width:0}
+.record-art {display:grid;place-items:center;aspect-ratio:1;overflow:hidden;border-radius:5px;
+  background:repeating-radial-gradient(circle at center,#382f43 0 3px,#26232d 4px 6px);color:#ffc76b;
+  font-size:28px;box-shadow:3px 2px #131017,0 4px 8px #0006;transform:perspective(300px) rotateY(-7deg)}
+.record-art img {width:100%;height:100%;object-fit:cover}
+.record-copy {display:grid;gap:5px;overflow-wrap:anywhere;white-space:normal;text-align:left}
+.record-copy strong {font:700 18px/1.2 system-ui;color:#fff}
+.record-credit {font:500 15px/1.35 system-ui;color:#e6cba8}
+#song-picker .song-option {grid-template-columns:auto minmax(0,1fr);align-items:center}
+#song-picker .song-option:has(input:checked) {border-color:var(--spot);background:#392f28}
+#song-picker .test-song {grid-column:2;justify-self:end}
+
+/* Jaquettes et navigation de la bibliothèque animateur */
+#list-nav {
+  align-self:start;
+  padding:8px;
+  background:#121622;
+  border:1px solid #ffffff17;
+  border-radius:16px;
+  gap:4px;
+}
+#list-nav button {
+  display:grid;
+  grid-template-columns:36px minmax(0,1fr) auto;
+  align-items:center;
+  gap:10px;
+  padding:8px;
+  background:transparent;
+  border:1px solid transparent;
+}
+#list-nav img { width:36px;height:36px;object-fit:cover;border-radius:8px }
+.playlist-count { font-variant-numeric:tabular-nums;color:var(--haze);font-size:12px }
+#list-nav button[aria-current=true] { background:#262c40;border-color:#ffffff32;color:white }
+#list-form { min-width:0 }
+#s-library .form-fields,#s-library .cover-editor {
+  padding:16px;background:#151a27;border:1px solid #ffffff16;border-radius:16px;
+}
+#song-picker,#detail-songs,#styles {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,225px),1fr));
+  gap:clamp(12px,1.5vw,24px);
+}
+#song-picker .song-option,#detail-songs .song-tile,#styles .style-card {
+  display:block;position:relative;isolation:isolate;min-width:0;min-height:0;
+  aspect-ratio:8/9;height:auto;margin:0;padding:0;background:#16191e;
+  overflow:hidden;border:1px solid #ffffff26;border-radius:16px;
+  box-shadow:0 6px 20px #0003;text-align:left;
+}
+.jacket-mount,.jacket-mount .dt-jacket {display:block;width:100%;height:100%}
+.jacket-mount .dt-jacket {border:0;box-shadow:none;font-family:var(--f-text)}
+.dt-jacket p {margin:0;line-height:1.3;text-wrap:pretty;overflow-wrap:anywhere}
+.dt-jacket p:first-child {font-size:clamp(17px,1.5vw,23px);font-weight:650;letter-spacing:-.025em}
+.dt-jacket p+p {margin-top:4px}
+.dt-jacket .dt-memberships {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px;color:#d4d5dc;margin-top:7px}
+#song-picker .song-option input {
+  position:absolute;z-index:2;top:12px;left:12px;margin:0;width:20px;height:20px;
+  filter:drop-shadow(0 1px 3px #000);cursor:pointer;
+}
+#song-picker .song-option:has(input:checked),#styles .style-card.is-selected {
+  border-color:var(--spot);box-shadow:0 0 0 1px var(--spot)
+}
+#song-picker .test-song {
+  position:absolute;z-index:1;top:9px;right:9px;background:#101216d9;color:#fff;
+  border:1px solid #ffffff42;border-radius:999px;min-height:34px;padding:5px 12px;font-size:12px;
+}
+
+@media(max-width:720px) {
+  #list-nav {display:flex;flex-flow:row nowrap;overflow-x:auto;max-width:100%}
+  #list-nav button {flex:none}
+  #song-picker,#detail-songs,#styles {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .dt-jacket .p-5 {padding:12px}
+}
+@media(max-width:360px) {
+  #song-picker,#detail-songs,#styles {grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce) {
+  .jacket-mount .dt-jacket img {transition:none;scale:1}
+}
+#song-picker .song-option:has(input:not(:checked)) .dt-jacket img {filter:grayscale(1)}
+.selection-actions button[hidden] {display:none}

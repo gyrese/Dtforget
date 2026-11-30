@@ -90,3 +90,8 @@ Depuis l'écran hôte, « + Ajouter une chanson » ouvre `/atelier.html` :
 L'analyse est faite par `spike/atelier.py`, lancé par `app/pyworker.js` avec le Python de `spike/.venv`
 (variable `ATELIER_PYTHON` pour en changer). Un seul traitement à la fois. Les médias, pistes séparées
 et extraits restent dans `app/data/workshop/` et `app/data/clips/`, ignorés par Git.
+### Cartes React du dashboard
+
+Le serveur sert les cartes compilées dans `app/public/cards`. Le projet React et TypeScript se trouve dans `frontend`. Depuis ce dossier, exécuter `npm install`, puis `npm run build` après une modification.
+
+Les composants shadcn se trouvent dans `frontend/components/ui`. Cet emplacement correspond à l’alias `@/components/ui` configuré pour la CLI et TypeScript. Les styles Tailwind ont pour point d’entrée `frontend/styles/globals.css`. La disposition des grilles dans l’écran animateur se règle dans `app/public/host-redesign.css`. Pour ajouter un composant via la CLI, lancer par exemple `npx shadcn@latest add badge` depuis `frontend`.

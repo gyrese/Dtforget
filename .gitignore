@@ -23,7 +23,7 @@ app/*.log
 # captures de la partie de test (locales)
 app/e2e-shots/
 
-# Références design et captures de validation locales
+# Rï¿½fï¿½rences design et captures de validation locales
 app/design/taste-reference/
 app/e2e-shots/
 app/.taste-skill/
@@ -31,3 +31,4 @@ app/.taste-skill/
 # RÃ©glages locaux (adresse et jeton du serveur en ligne)
 .env
 app/.env
+frontend/node_modules/

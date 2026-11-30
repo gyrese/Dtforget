@@ -54,6 +54,32 @@ app.get('/vendor/lottie/lottie_light.min.js', (_req, res) => res.sendFile(join(h
 const publisher = createPublisher({ content: CONTENT, contentFile: CONTENT_FILE, library, clipsDir: CLIPS_DIR, legacyDir: LEGACY_CLIPS, removeClip: (id) => catalog.removeClip(id) });
 app.use('/api/import', publisher.importer); // avant le parseur JSON général : corps audio brut et listes volumineuses
 app.use(express.json({ limit: '1mb' }));
+const recordCache = new Map();
+const normalizeRecord = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+app.get('/api/song-record', async (req, res) => {
+  const song = library.get().songs.find(item => item.id === req.query.id);
+  if (!song) return res.sendStatus(404);
+  let entry = recordCache.get(song.id);
+  if (!entry || entry.until < Date.now()) {
+    const query = new URLSearchParams({ term: song.title + ' ' + song.film, country: 'FR', entity: 'song', limit: '15' });
+    const result = fetch('https://itunes.apple.com/search?' + query, { signal: AbortSignal.timeout(4500) })
+      .then(async response => {
+        if (!response.ok) throw new Error('Catalogue indisponible');
+        const { results } = await response.json();
+        const title = normalizeRecord(song.title), credit = normalizeRecord(song.film);
+        const match = results.find(hit => {
+          const track = normalizeRecord(hit.trackName);
+          const credits = ' ' + normalizeRecord([hit.artistName, hit.collectionName, hit.trackName].join(' ')) + ' ';
+          return (track === title || track.startsWith(title + ' ')) && credit && credits.includes(' ' + credit + ' ');
+        });
+        return match ? { artist: match.artistName, cover: match.artworkUrl100 } : {};
+      });
+    entry = { until: Date.now() + 86400000, result };
+    recordCache.set(song.id, entry);
+  }
+  try { res.json(await entry.result); }
+  catch { entry.until = Date.now() + 60000; res.status(503).json({}); }
+});
 app.get('/api/library', (_req, res) => res.json(library.get()));
 // test d'une chanson seule depuis la bibliothèque : chaque passage tel que l'écran le jouerait, réponse comprise
 app.get('/api/test-song', (req, res) => {
@@ -312,6 +338,28 @@ function nextRound(room) {
   }
 }
 
+// abandon de la partie en cours (écran hôte ou télécommande) : retour à la salle d'attente du même salon,
+// mêmes joueurs, scores remis à zéro et nouveau tirage de chansons pour la prochaine partie
+function quitGame(room) {
+  if (room.state === "lobby") return false;
+  clearTimers(room);
+  const songs = pick(room.invite.rounds, library.clips(room.invite.listId));
+  if (songs.length) room.songs = songs;
+  room.state = "lobby";
+  room.round = 0;
+  delete room.intro; delete room.clip; delete room.answerWindow; delete room.reveal; delete room.final;
+  for (const p of room.players.values()) {
+    clearTimeout(p.disconnectTimer);
+    Object.assign(p, { score: 0, answer: null, points: 0, waitUntil: 0 });
+    delete p.rank;
+  }
+  tellHost(room, "game:quit", hostState(room));
+  pushPlayerResults(room);
+  broadcastPlayers(room);
+  pushRemote(room);
+  return true;
+}
+
 // télécommande du présentateur : état de la partie
 function remoteState(room) {
   const clip = room.songs[room.round];
@@ -488,6 +536,11 @@ io.on("connection", (socket) => {
     room.round = 0;
     startRound(room);
   });
+  onRequest("host:quit", (_input, ack) => {
+    const room = rooms.get(socket.data.code);
+    if (!room || room.hostId !== socket.id) return ack?.({ ok: false });
+    ack?.({ ok: quitGame(room) });
+  });
   onRequest("host:next", ({ round }) => {
     const room = rooms.get(socket.data.code);
     if (room && room.hostId === socket.id && (round === undefined || round === room.round + 1)) nextRound(room);
@@ -517,6 +570,12 @@ io.on("connection", (socket) => {
   remoteAction("remote:start", "lobby", (room) => { if (connectedPlayers(room)) tellHost(room, "remote:start"); });
   remoteAction("remote:next", "reveal", nextRound);
   remoteAction("remote:stop", "answering", stopAnswers);
+  onRequest("remote:quit", (_input, ack = () => {}) => {
+    const room = rooms.get(remoteSession?.code);
+    if (!room || room.hostToken !== remoteSession.hostToken) return ack({ ok: false });
+    const ok = quitGame(room);
+    ack({ ok, state: remoteState(room) });
+  });
 
   onRequest("player:answer", ({ text, round }, ack = () => {}) => {
     const room = rooms.get(socket.data.code);

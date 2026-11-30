@@ -29,6 +29,18 @@ h1{margin:0;font:900 56px/.9 var(--f-display);text-transform:uppercase}
 .answer{margin-top:14px;padding-top:14px;border-top:1px solid var(--rule);color:var(--spot);font:700 20px/1.35 var(--f-text)}
 .stats{display:flex;gap:22px;margin-top:14px;color:var(--haze);font-size:15px}.stats b{color:var(--chalk);font:700 22px var(--f-mono)}
 .grow{flex:1}
+.remote-head{display:flex;align-items:center;justify-content:space-between;gap:14px;border-bottom:1px solid var(--rule)}
+.remote-head .brand{border:0;padding:0}
+.quit{width:52px;height:52px;flex-shrink:0;display:grid;place-items:center;margin-bottom:12px;border-radius:50%;border:2px solid var(--live);background:#ff5a6622;color:var(--chalk);font:700 22px/1 var(--f-text);cursor:pointer}
+.quit[hidden]{display:none}
+.quit:focus-visible{outline:3px solid var(--chalk);outline-offset:3px}
+dialog{width:min(420px,calc(100vw - 32px));padding:24px;border:1px solid var(--rule-strong);border-radius:var(--r-lg);background:var(--deck);color:var(--chalk)}
+dialog::backdrop{background:#05030ccc}
+dialog h2{margin:0 0 10px;font:900 30px/1.05 var(--f-display);text-transform:uppercase}
+dialog p{margin:0 0 16px;color:var(--haze);line-height:1.5}
+.dialog-actions{display:flex;flex-direction:column;gap:12px}
+.btn.danger{background:var(--live);color:#fff;box-shadow:none}
+.btn.ghost{min-height:56px;background:transparent;color:var(--chalk);border:1px solid var(--rule-strong);box-shadow:none;font-size:18px}
 </style>
 </head>
 <body>
@@ -45,7 +57,7 @@ h1{margin:0;font:900 56px/.9 var(--f-display);text-transform:uppercase}
 </section>
 
 <section class="screen" id="v-remote">
-  <div class="brand" id="room">Salon</div>
+  <div class="remote-head"><div class="brand" id="room">Salon</div><button class="quit" id="quit" type="button" aria-label="Quitter la partie" hidden>✕</button></div>
   <div class="card" aria-live="polite">
     <div class="lbl" id="round"></div>
     <p class="state" id="state"></p>
@@ -57,6 +69,15 @@ h1{margin:0;font:900 56px/.9 var(--f-display);text-transform:uppercase}
   <p class="lead" id="hint"></p>
   <button class="btn" id="action" disabled>Manche suivante →</button>
 </section>
+
+<dialog id="quit-dialog" aria-labelledby="quit-title">
+  <form method="dialog">
+    <h2 id="quit-title">Quitter la partie ?</h2>
+    <p>La partie s’arrête pour tout le monde et les scores sont remis à zéro. Les joueurs restent dans le salon.</p>
+    <p class="err" id="quit-error" role="alert" hidden></p>
+    <div class="dialog-actions"><button class="btn danger" id="quit-confirm" value="quit">Quitter la partie</button><button class="btn ghost" value="cancel" autofocus>Continuer</button></div>
+  </form>
+</dialog>
 
 <script src="/socket.io/socket.io.js"></script>
 <script src="/game-connection.js"></script>
@@ -159,6 +180,10 @@ function render(s) {
     hint = 'Le bouton s’active à la révélation.';
   }
   btn.disabled = !canAct || !s.hostOnline || !socket.connected || acting;
+  // ✕ : quitter la partie en cours (pas dans la salle d'attente ni une fois la partie finie)
+  const playing = !['lobby', 'over'].includes(s.state);
+  $('quit').hidden = !playing;
+  if (!playing && $('quit-dialog').open) $('quit-dialog').close('cancel');
   $('hint').textContent = s.hostOnline ? hint : 'En attente de la reconnexion de l’écran hôte…';
 }
 
@@ -171,6 +196,24 @@ $('action').onclick = () => {
     acting = false;
     if (!socket.connected || !code) return;
     if (error || !res?.state) return joinRoom();
+    render(res.state);
+  });
+};
+
+$('quit').onclick = () => {
+  if (!current || $('quit-dialog').open) return;
+  $('quit-error').hidden = true;
+  $('quit-confirm').disabled = false;
+  $('quit-dialog').showModal();
+};
+$('quit-confirm').onclick = (e) => {
+  e.preventDefault();
+  const fail = (message) => { $('quit-confirm').disabled = false; $('quit-error').textContent = message; $('quit-error').hidden = false; };
+  if (!socket.connected || !code) return fail('Connexion au jeu perdue. Réessayez dans un instant.');
+  $('quit-confirm').disabled = true;
+  socket.timeout(GAME_ACK_MS).emit('remote:quit', {}, (error, res) => {
+    if (error || !res?.state) return fail('La partie n’a pas pu être arrêtée. Réessayez.');
+    $('quit-dialog').close('quit');
     render(res.state);
   });
 };

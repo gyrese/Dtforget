@@ -3,6 +3,7 @@ let selectedList = null;
 let editingId = null;
 let selectedSongs = new Set();
 let pickerPage = 0;
+let browsingCatalog = false;
 let creatingRoom = false;
 let draftCover = "";
 let coverRevision = 0;
@@ -18,6 +19,60 @@ function art(theme, image) {
 function node(tag, cls, text) {
   const el = document.createElement(tag); el.className = cls; el.textContent = text; return el;
 }
+const records = new Map();
+const jacketProps = new WeakMap();
+const stockImages = {
+  magic: 'photo-1516280440614-37939bbacd81',
+  rock: 'photo-1498038432885-c6f3f1b912ee',
+  mix: 'photo-1470229722913-7c0e2dbbafd3'
+};
+function jacketData(list) {
+  return {
+    image: list?.coverImage || 'https://images.unsplash.com/' + (stockImages[list?.theme] || stockImages.mix) + '?auto=format&fit=crop&w=720&q=85',
+    fallback: coverSource(list?.theme)
+  };
+}
+function mountJacket(props) {
+  const el = node('div', 'jacket-mount', '');
+  jacketProps.set(el, props);
+  DtCards.render(el, props);
+  return el;
+}
+const visibleSleeves = new IntersectionObserver(entries => {
+  for (const { target, isIntersecting } of entries) {
+    if (!isIntersecting) continue;
+    visibleSleeves.unobserve(target);
+    const id = target.dataset.song;
+    if (!records.has(id)) {
+      records.set(id, fetch('/api/song-record?' + new URLSearchParams({ id }))
+        .then(response => response.ok ? response.json() : Promise.reject())
+        .catch(() => { records.delete(id); return {}; }));
+    }
+    records.get(id).then(({ cover, artist }) => {
+      const props = jacketProps.get(target);
+      if (!props) return;
+      DtCards.render(target, { ...props, image: cover || props.image, description: artist || props.description });
+    });
+  }
+}, { rootMargin: '120px' });
+function songFace(song, showMemberships = false) {
+  const lists = library.lists.filter(list => list.songIds.includes(song.id));
+  const face = mountJacket({
+    ...jacketData(lists[0]), title: song.title, description: song.film,
+    memberships: showMemberships ? lists.map(list => list.name).join(' · ') : ''
+  });
+  face.dataset.song = song.id;
+  visibleSleeves.observe(face);
+  return face;
+}
+function clearSongGrid(grid) {
+  grid.querySelectorAll('.jacket-mount').forEach(face => {
+    visibleSleeves.unobserve(face);
+    jacketProps.delete(face);
+    DtCards.dispose(face);
+  });
+  grid.replaceChildren();
+}
 function notify(message) { $('notice').textContent = message; $('notice').hidden = false; }
 async function loadLibrary() {
   try {
@@ -27,17 +82,12 @@ async function loadLibrary() {
   } catch (error) { notify(error.message); }
 }
 function renderStyles() {
-  $('styles').replaceChildren();
+  clearSongGrid($('styles'));
   $('library-count').textContent = library.lists.length + ' UNIVERS · ' + library.songs.length + ' CHANSONS';
   library.lists.forEach((list) => {
     const card = node('button', 'style-card', ''); card.type = 'button';
     card.setAttribute('aria-label', list.name + ', ' + list.songIds.length + ' chansons');
-    const copy = node('div', 'card-copy', '');
-    copy.append(node('h2', '', list.name));
-    const bottom = node('div', 'card-bottom', '');
-    bottom.append(node('span', '', list.songIds.length + ' chansons'), node('span', 'card-arrow', '↗'));
-    copy.append(bottom);
-    card.append(art(list.theme, list.coverImage), copy);
+    card.append(mountJacket({ ...jacketData(list), title: list.name, description: list.songIds.length + ' chansons' }));
     card.dataset.listId = list.id;
     card.onclick = () => selectUniverse(list.id);
     $('styles').append(card);
@@ -58,9 +108,9 @@ function openDetail(id) {
   updateRounds();
   $('create-room').disabled = !count || !socket.connected;
   $('detail-hint').textContent = count ? '' : 'Ajoutez des chansons pour jouer.';
-  $('detail-songs').replaceChildren();
+  clearSongGrid($('detail-songs'));
   library.songs.filter(s => selectedList.songIds.includes(s.id)).forEach(s => {
-    const tile = node('div', 'song-tile', s.title); tile.append(node('small', '', s.film)); $('detail-songs').append(tile);
+    const tile = node('div', 'song-tile', ''); tile.append(songFace(s)); $('detail-songs').append(tile);
   });
   show('s-detail');
 }
@@ -74,40 +124,50 @@ function openEditor(id) {
   $('list-description').value = list?.description || '';
   $('list-theme').value = list?.theme || 'mix';
   draftCover = list?.coverImage || ''; $('list-cover').value = ''; $('cover-status').textContent = ''; updateCoverPreview();
-  $('song-search').value = ''; $('selected-only').checked = false; $('save-status').textContent = '';
+  $('song-search').value = ''; browsingCatalog = false; $('save-status').textContent = '';
   $('list-nav').replaceChildren();
   library.lists.forEach(l => {
-    const b = node('button', 'quiet', l.name + ' · ' + l.songIds.length); b.setAttribute('aria-current', String(l.id === id)); b.onclick = () => openEditor(l.id); $('list-nav').append(b);
+    const b = node('button', 'quiet', '');
+    const thumb = new Image();
+    thumb.src = coverSource(l.theme, l.coverImage);
+    thumb.alt = '';
+    b.append(thumb, node('span', 'playlist-name', l.name), node('span', 'playlist-count', String(l.songIds.length)));
+    b.setAttribute('aria-label', l.name + ', ' + l.songIds.length + ' chansons');
+    b.setAttribute('aria-current', String(l.id === id));
+    b.onclick = () => openEditor(l.id);
+    $('list-nav').append(b);
   });
   resetPickerPage(); show('s-library');
 }
 function matchingSongs() {
   const query = $('song-search').value;
-  const selectedOnly = $('selected-only').checked;
   return library.songs.filter((song) =>
-    (!selectedOnly || selectedSongs.has(song.id)) && libraryMatches(query, song.title, song.film));
+    (browsingCatalog || selectedSongs.has(song.id)) && libraryMatches(query, song.title, song.film));
 }
 function renderPicker() {
   const songs = matchingSongs().sort((a, b) => libraryCollator.compare(a.title, b.title) || libraryCollator.compare(a.film, b.film));
-  const page = libraryPage('song', songs, pickerPage, 12);
+  $('songs-heading').textContent = browsingCatalog ? 'Bibliothèque de chansons' : 'Chansons de la liste';
+  $('browse-songs').textContent = browsingCatalog ? 'Revenir à la liste' : 'Ajouter des chansons';
+  $('select-visible').hidden = !browsingCatalog;
+  const page = libraryPage('song', songs, pickerPage, browsingCatalog ? 12 : Math.max(1, songs.length));
   pickerPage = page.current;
   const picker = $('song-picker');
-  picker.replaceChildren();
+  clearSongGrid(picker);
   picker.scrollTop = 0;
   $('song-results').textContent = songs.length ? songs.length + (songs.length === 1 ? ' chanson' : ' chansons') : '';
   $('select-visible').disabled = !songs.some((song) => !selectedSongs.has(song.id));
   page.items.forEach(song => {
     const label = node('label', 'song-option', '');
     const input = document.createElement('input'); input.type = 'checkbox'; input.checked = selectedSongs.has(song.id);
-    input.onchange = () => { input.checked ? selectedSongs.add(song.id) : selectedSongs.delete(song.id); updateCount(); if ($('selected-only').checked) renderPicker();
+    input.onchange = () => { input.checked ? selectedSongs.add(song.id) : selectedSongs.delete(song.id); updateCount(); if (!browsingCatalog) renderPicker();
       else $('select-visible').disabled = !songs.some((song) => !selectedSongs.has(song.id)); };
-    const text = node('span', '', song.title); text.append(node('small', '', song.film)); const memberships = library.lists.filter(l => l.songIds.includes(song.id)); if (memberships.length) text.append(node('small', 'membership-tags', memberships.map(l => l.name).join(' · ')));  label.append(input, text);
+    label.append(input, songFace(song, true));
     const test = node('button', 'quiet test-song', '▶ Tester'); test.type = 'button';
     test.setAttribute('aria-label', 'Tester « ' + song.title + ' » seul, sans salon');
     test.onclick = (event) => { event.preventDefault(); startSoloTest(song); };
     label.append(test); $('song-picker').append(label);
   });
-  if (!songs.length) $('song-picker').append(node('p', 'empty', 'Aucune chanson trouvée.'));
+  if (!songs.length) $('song-picker').append(node('p', 'empty', !browsingCatalog && !selectedSongs.size ? 'Cette liste est vide. Cliquez sur « Ajouter des chansons » pour la remplir.' : 'Aucune chanson trouvée.'));
   updateCount();
 }
 function updateCount() { $('selected-count').textContent = selectedSongs.size + ' sélectionnée' + (selectedSongs.size > 1 ? 's' : ''); }
@@ -240,6 +300,42 @@ $('leave-room').onclick = $('again').onclick = () => {
   saveHostSession({ token: hostSession.token, leaving: true });
   syncHost('host:leave');
 };
+// Bouton ✕ pendant la partie : après confirmation, le serveur arrête la partie et renvoie tout le monde
+// dans la salle d'attente du salon (même code, mêmes joueurs). La télécommande peut faire de même.
+function openQuitDialog() {
+  if ($('quit-game').hidden || $('quit-dialog').open) return;
+  $('quit-error').hidden = true;
+  $('quit-confirm').disabled = false;
+  $('quit-dialog').showModal();
+}
+$('quit-game').onclick = openQuitDialog;
+// le ✕ reste invisible sur la TV : il apparaît quand la souris bouge, puis s'efface après un moment d'inactivité
+let pointerIdle;
+function hideQuitWhenIdle() {
+  if ($('quit-game').matches(':hover')) pointerIdle = setTimeout(hideQuitWhenIdle, 2500); // pas sous le curseur
+  else document.body.classList.remove('pointer-active');
+}
+document.addEventListener('pointermove', () => {
+  document.body.classList.add('pointer-active');
+  clearTimeout(pointerIdle);
+  pointerIdle = setTimeout(hideQuitWhenIdle, 2500);
+});
+$('quit-confirm').onclick = (event) => {
+  event.preventDefault();
+  const fail = (message) => { $('quit-confirm').disabled = false; $('quit-error').textContent = message; $('quit-error').hidden = false; };
+  if (!socket.connected || !hostSession || hostRequest) return fail('Le jeu est hors ligne. Réessayez dans un instant.');
+  $('quit-confirm').disabled = true;
+  socket.timeout(GAME_ACK_MS).emit('host:quit', (error, res) => {
+    if (error || !res?.ok) return fail('La partie n’a pas pu être arrêtée. Réessayez.');
+    $('quit-dialog').close('quit');
+  });
+};
+document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !soloTest) openQuitDialog(); });
+socket.on('game:quit', (data) => {
+  if ($('quit-dialog').open) $('quit-dialog').close('quit');
+  clearInterval(answerTimer);
+  renderRoom(data);
+});
 socket.on('connect', () => { connectionState(); syncHost(); });
 socket.on('disconnect', () => {
   hostRequest = null;
@@ -280,7 +376,11 @@ function selectUniverse(id) {
 }
 $('explore-universe').onclick = () => openDetail(selectedList.id);
 $('edit-featured').onclick = () => openEditor(selectedList.id);
-$('selected-only').onchange = resetPickerPage;
+$('browse-songs').onclick = () => {
+  browsingCatalog = !browsingCatalog;
+  $('song-search').value = '';
+  resetPickerPage();
+};
 $('select-visible').onclick = () => { matchingSongs().forEach((song) => selectedSongs.add(song.id)); renderPicker(); };
 $('clear-selection').onclick = () => { selectedSongs.clear(); renderPicker(); };
 $('fullscreen').onclick = async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); } catch { notify('Le plein écran est indisponible dans ce navigateur.'); } };
