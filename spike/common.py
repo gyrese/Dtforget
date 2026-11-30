@@ -54,6 +54,23 @@ def tokenize(text: str) -> list[str]:
     return out
 
 
+def search_text(text: str) -> str:
+    """Variante de recherche sans accents, ligatures ni ponctuation typographique."""
+    text = text.casefold().replace("œ", "oe").replace("æ", "ae")
+    text = unicodedata.normalize("NFKD", text)
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    return re.sub(r"[^\w]+", " ", text).strip()
+
+
+def search_queries(queries: list[dict]) -> list[dict]:
+    variants = []
+    for query in queries:
+        for variant in (query, {key: search_text(value) for key, value in query.items()}):
+            if variant not in variants:
+                variants.append(variant)
+    return variants
+
+
 # ---------- LRCLIB ----------
 def lrclib_lookup(artist: str, title: str, duration_s: float | None = None) -> dict:
     """get (avec durée) -> search. Retourne {source, synced, plain, id} ou {source: None}."""
@@ -67,9 +84,13 @@ def lrclib_lookup(artist: str, title: str, duration_s: float | None = None) -> d
             d = r.json()
             return {"source": "get", "id": d.get("id"), "synced": d.get("syncedLyrics"),
                     "plain": d.get("plainLyrics"), "duration": d.get("duration")}
-    r = s.get(f"{base}/search", params={"artist_name": artist, "track_name": title}, timeout=15)
-    if r.ok and r.json():
-        hits = r.json()
+    hits = []
+    for query in search_queries([{"artist_name": artist, "track_name": title}]):
+        r = s.get(f"{base}/search", params=query, timeout=15)
+        if r.ok and r.json():
+            hits = r.json()
+            break
+    if hits:
         if duration_s:
             hits.sort(key=lambda h: abs((h.get("duration") or 0) - duration_s))
         hits.sort(key=lambda h: h.get("syncedLyrics") is None)
@@ -89,7 +110,7 @@ def lrclib_candidates(title: str, duration_s: float, artists: list[str], max_del
     hits: dict = {}
     queries = [{"artist_name": a, "track_name": title} for a in artists if a] + [{"track_name": title}, {"q": title}]
     queries += [{"q": x} for x in (extra_queries or []) if x]
-    for q in queries:
+    for q in search_queries(queries):
         try:
             r = s.get("https://lrclib.net/api/search", params=q, timeout=15)
         except requests.RequestException:
@@ -121,7 +142,7 @@ def lrclib_best(title: str, duration_s: float, artists: list[str], max_delta: fl
     base, hits = "https://lrclib.net/api/search", {}
     queries = [{"artist_name": a, "track_name": title} for a in artists if a] + \
               [{"track_name": title}, {"q": title}]
-    for q in queries:
+    for q in search_queries(queries):
         try:
             r = s.get(base, params=q, timeout=15)
         except requests.RequestException:

@@ -1,5 +1,6 @@
 // Atelier d'ajout de média : envoi du fichier, analyse (worker Python du spike), paroles, choix du trou, extrait.
 import express from 'express';
+import { searchVariants } from './search-text.js';
 import { createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, copyFileSync, rmSync, readdirSync } from 'node:fs';
 import { join, extname } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -66,9 +67,13 @@ export function createWorkshop({ dataDir, content, contentFile, library, runner,
     const q = String(req.query.q || '').trim().slice(0, 120);
     if (!q) return res.json([]);
     try {
-      const r = await fetch('https://lrclib.net/api/search?q=' + encodeURIComponent(q), { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(15000) });
-      if (!r.ok) throw new Error(String(r.status));
-      res.json((await r.json()).filter((h) => !h.instrumental && (h.syncedLyrics || h.plainLyrics)).slice(0, 20)
+      const hits = new Map();
+      for (const query of searchVariants(q)) {
+        const r = await fetch('https://lrclib.net/api/search?q=' + encodeURIComponent(query), { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(15000) });
+        if (!r.ok) throw new Error(String(r.status));
+        for (const hit of await r.json()) hits.set(hit.id, hit);
+      }
+      res.json([...hits.values()].filter((h) => !h.instrumental && (h.syncedLyrics || h.plainLyrics)).slice(0, 20)
         .map((h) => ({ id: h.id, track: h.trackName, artist: h.artistName, album: h.albumName, duration: h.duration, synced: Boolean(h.syncedLyrics) })));
     } catch { res.status(502).json({ error: 'LRCLIB ne répond pas. Réessayez dans un instant.' }); }
   });

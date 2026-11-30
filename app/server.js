@@ -1,3 +1,4 @@
+import { searchText, searchVariants } from './search-text.js';
 // Serveur de jeu local : salons par code, manches (extrait -> trou -> réponse -> révélation).
 import express from "express";
 import { createServer } from "node:http";
@@ -55,25 +56,28 @@ const publisher = createPublisher({ content: CONTENT, contentFile: CONTENT_FILE,
 app.use('/api/import', publisher.importer); // avant le parseur JSON général : corps audio brut et listes volumineuses
 app.use(express.json({ limit: '1mb' }));
 const recordCache = new Map();
-const normalizeRecord = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const normalizeRecord = searchText;
 app.get('/api/song-record', async (req, res) => {
   const song = library.get().songs.find(item => item.id === req.query.id);
   if (!song) return res.sendStatus(404);
   let entry = recordCache.get(song.id);
   if (!entry || entry.until < Date.now()) {
-    const query = new URLSearchParams({ term: song.title + ' ' + song.film, country: 'FR', entity: 'song', limit: '15' });
-    const result = fetch('https://itunes.apple.com/search?' + query, { signal: AbortSignal.timeout(4500) })
-      .then(async response => {
+    const result = (async () => {
+      const title = normalizeRecord(song.title), credit = normalizeRecord(song.film);
+      for (const term of searchVariants(song.title + ' ' + song.film)) {
+        const query = new URLSearchParams({ term, country: 'FR', entity: 'song', limit: '15' });
+        const response = await fetch('https://itunes.apple.com/search?' + query, { signal: AbortSignal.timeout(4500) });
         if (!response.ok) throw new Error('Catalogue indisponible');
         const { results } = await response.json();
-        const title = normalizeRecord(song.title), credit = normalizeRecord(song.film);
         const match = results.find(hit => {
           const track = normalizeRecord(hit.trackName);
           const credits = ' ' + normalizeRecord([hit.artistName, hit.collectionName, hit.trackName].join(' ')) + ' ';
           return (track === title || track.startsWith(title + ' ')) && credit && credits.includes(' ' + credit + ' ');
         });
-        return match ? { artist: match.artistName, cover: match.artworkUrl100 } : {};
-      });
+        if (match) return { artist: match.artistName, cover: match.artworkUrl100 };
+      }
+      return {};
+    })();
     entry = { until: Date.now() + 86400000, result };
     recordCache.set(song.id, entry);
   }
