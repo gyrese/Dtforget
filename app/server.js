@@ -300,9 +300,9 @@ function reveal(room, clip) {
       const pts = score(p.answer, clip.answer);
       p.score += pts;
       p.points = pts;
-      return { name: p.name, text: p.answer || "", points: pts };
+      return { name: p.name, text: p.answer || "", points: pts, score: p.score };
     })
-    .sort((a, b) => b.points - a.points);
+    .sort((a, b) => b.score - a.score);
   room.reveal = { answer: clip.answer, film: clip.film, title: clip.title, ranking, last: room.round + 1 >= room.songs.length };
   io.to(room.code).emit("reveal", room.reveal);
   pushPlayerResults(room);

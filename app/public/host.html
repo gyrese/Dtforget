@@ -139,7 +139,7 @@ html,body{margin:0;height:100%;background:#0b0420;color:#fff;font-family:Outfit,
         <div class="label">Le mot était</div>
         <div class="answer" id="rev-answer"></div>
       </div>
-      <div class="reveal-ranking" id="rev-ranking"></div>
+      <div class="reveal-standings"><h2 class="standings-heading">Classement général</h2><div class="reveal-ranking" id="rev-ranking"></div></div>
     </div>
     <div class="reveal-next"><span class="hint-next">Ou depuis la télécommande</span><button class="btn" id="next">Manche suivante →</button></div>
   </section>
@@ -451,7 +451,11 @@ function renderReveal({ answer, film, title, ranking, last, elapsed = 0, audio: 
     row.innerHTML = '<div class="pos"></div><div class="nm"></div><div class="pts"></div>';
     row.querySelector(".pos").textContent = i + 1;
     row.querySelector(".nm").textContent = r.name;
-    row.querySelector(".pts").textContent = "+" + r.points;
+    row.querySelector(".pts").textContent = r.score + " pts";
+    const gain = document.createElement("small");
+    gain.className = "round-gain";
+    gain.textContent = "+" + r.points + " sur cette chanson";
+    row.querySelector(".pts").append(gain);
     box.appendChild(row);
   });
   show("s-reveal");
