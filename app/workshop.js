@@ -41,7 +41,7 @@ export function createWorkshop({ dataDir, content, contentFile, library, runner,
     const info = readJson(join(dirOf(id), 'info.json'));
     const patch = { status: done.lyrics ? 'ready' : 'needs_lyrics', duration: info.duration, lyrics: info.lyrics };
     // lien YouTube : titre et artiste laissés vides, repris de la vidéo
-    if (typeof done.title === 'string' && !meta(id).title) Object.assign(patch, { title: done.title.slice(0, 80), artist: String(done.artist || '').slice(0, 80) });
+    if (typeof done.title === 'string' && (!meta(id).title || /�/.test(meta(id).title + meta(id).artist))) Object.assign(patch, { title: done.title.slice(0, 80), artist: String(done.artist || '').slice(0, 80) });
     return patch;
   };
 

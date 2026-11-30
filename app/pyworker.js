@@ -2,9 +2,9 @@
 // Utilisé par le serveur quand l'atelier tourne sur place, et par agent.js quand le PC travaille pour le serveur en ligne.
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { readdirSync, writeFileSync } from 'node:fs';
+import { readdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { createYtDlp } from './ytdlp.js';
+import { createYtDlp, youtubeMetadata } from './ytdlp.js';
 
 export function createPyWorker(spikeDir, { binDir } = {}) {
   const yt = createYtDlp(binDir || join(spikeDir, '..', 'app', 'data', 'bin'));
@@ -15,11 +15,15 @@ export function createPyWorker(spikeDir, { binDir } = {}) {
     // lien YouTube : la vidéo est d'abord téléchargée ici (source.mp4), puis l'analyse s'enchaîne ;
     // le titre et l'artiste laissés vides sont tirés de la vidéo
     let found = null;
-    if (job.cmd === 'analyze' && job.url && !readdirSync(dir).some((f) => f.startsWith('source.'))) {
+    if (job.cmd === 'analyze' && job.url && !readdirSync(dir).some((f) => /^source\.(mp4|mkv|webm|mp3|m4a|flac|wav|ogg|opus|aac|mov|avi)$/.test(f))) {
       onStep('download');
       found = await yt.download(job.url, dir, (pct) => onStep('download:' + pct));
-      job = { ...job, title: job.title || found.title, artist: job.artist || found.artist };
+      job = { ...job, title: !job.title || job.title.includes('�') ? found.title : job.title, artist: !job.artist || job.artist.includes('�') ? found.artist : job.artist };
       if (!job.title) throw new Error('Indiquez le titre de la chanson : la vidéo n’en donne pas.');
+    }
+    if (job.cmd === 'analyze' && job.url && !found && existsSync(join(dir, 'source.info.json'))) {
+      found = youtubeMetadata(JSON.parse(readFileSync(join(dir, 'source.info.json'), 'utf8')));
+      job = { ...job, title: !job.title || job.title.includes('�') ? found.title : job.title, artist: !job.artist || job.artist.includes('�') ? found.artist : job.artist };
     }
     const done = await runPython(dir, job, onStep);
     return found ? { ...done, title: job.title, artist: job.artist } : done;

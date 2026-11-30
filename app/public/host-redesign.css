@@ -313,7 +313,7 @@ h1[tabindex="-1"]:focus,[tabindex="-1"]:focus:not(button){outline:none}
   position:absolute;z-index:2;top:12px;left:12px;margin:0;width:20px;height:20px;
   filter:drop-shadow(0 1px 3px #000);cursor:pointer;
 }
-#song-picker .song-option:has(input:checked),#styles .style-card.is-selected {
+#song-picker .song-option[data-selected=true],#styles .style-card.is-selected {
   border-color:var(--spot);box-shadow:0 0 0 1px var(--spot)
 }
 #song-picker .test-song {
@@ -333,5 +333,8 @@ h1[tabindex="-1"]:focus,[tabindex="-1"]:focus:not(button){outline:none}
 @media(prefers-reduced-motion:reduce) {
   .jacket-mount .dt-jacket img {transition:none;scale:1}
 }
-#song-picker .song-option:has(input:not(:checked)) .dt-jacket img {filter:grayscale(1)}
+#song-picker .song-option[data-selected=false] .dt-jacket img {filter:grayscale(1)}
 .selection-actions button[hidden] {display:none}
+
+#song-picker .remove-song {position:absolute;z-index:2;top:9px;left:9px;background:#101216d9;border-radius:999px;padding:5px 10px;min-height:34px;font-size:12px}
+#song-picker .song-option {cursor:default}

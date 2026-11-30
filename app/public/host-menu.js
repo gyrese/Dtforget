@@ -48,10 +48,10 @@ const visibleSleeves = new IntersectionObserver(entries => {
         .then(response => response.ok ? response.json() : Promise.reject())
         .catch(() => { records.delete(id); return {}; }));
     }
-    records.get(id).then(({ cover, artist }) => {
+    records.get(id).then(({ cover, artist, title }) => {
       const props = jacketProps.get(target);
       if (!props) return;
-      DtCards.render(target, { ...props, image: cover || props.image, description: artist || props.description });
+      DtCards.render(target, { ...props, image: cover || props.image, title: title || props.title, description: artist || props.description });
     });
   }
 }, { rootMargin: '120px' });
@@ -157,11 +157,28 @@ function renderPicker() {
   $('song-results').textContent = songs.length ? songs.length + (songs.length === 1 ? ' chanson' : ' chansons') : '';
   $('select-visible').disabled = !songs.some((song) => !selectedSongs.has(song.id));
   page.items.forEach(song => {
-    const label = node('label', 'song-option', '');
-    const input = document.createElement('input'); input.type = 'checkbox'; input.checked = selectedSongs.has(song.id);
-    input.onchange = () => { input.checked ? selectedSongs.add(song.id) : selectedSongs.delete(song.id); updateCount(); if (!browsingCatalog) renderPicker();
-      else $('select-visible').disabled = !songs.some((song) => !selectedSongs.has(song.id)); };
-    label.append(input, songFace(song, true));
+    const label = node('div', 'song-option', '');
+    label.dataset.selected = String(selectedSongs.has(song.id));
+    if (browsingCatalog) {
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.checked = selectedSongs.has(song.id);
+      input.setAttribute('aria-label', 'Inclure ' + song.title + ' dans la liste');
+      input.onchange = () => {
+        input.checked ? selectedSongs.add(song.id) : selectedSongs.delete(song.id);
+        label.dataset.selected = String(input.checked);
+        updateCount();
+        $('select-visible').disabled = !songs.some(song => !selectedSongs.has(song.id));
+      };
+      label.append(input);
+    } else {
+      const remove = node('button', 'quiet remove-song', 'Retirer');
+      remove.type = 'button';
+      remove.setAttribute('aria-label', 'Retirer ' + song.title + ' de la liste');
+      remove.onclick = () => { selectedSongs.delete(song.id); renderPicker(); };
+      label.append(remove);
+    }
+    label.append(songFace(song, true));
     const test = node('button', 'quiet test-song', '▶ Tester'); test.type = 'button';
     test.setAttribute('aria-label', 'Tester « ' + song.title + ' » seul, sans salon');
     test.onclick = (event) => { event.preventDefault(); startSoloTest(song); };

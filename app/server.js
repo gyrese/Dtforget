@@ -1,4 +1,4 @@
-import { searchText, searchVariants } from './search-text.js';
+import { findSongRecord } from './song-record.js';
 // Serveur de jeu local : salons par code, manches (extrait -> trou -> réponse -> révélation).
 import express from "express";
 import { createServer } from "node:http";
@@ -56,32 +56,20 @@ const publisher = createPublisher({ content: CONTENT, contentFile: CONTENT_FILE,
 app.use('/api/import', publisher.importer); // avant le parseur JSON général : corps audio brut et listes volumineuses
 app.use(express.json({ limit: '1mb' }));
 const recordCache = new Map();
-const normalizeRecord = searchText;
 app.get('/api/song-record', async (req, res) => {
   const song = library.get().songs.find(item => item.id === req.query.id);
   if (!song) return res.sendStatus(404);
   let entry = recordCache.get(song.id);
   if (!entry || entry.until < Date.now()) {
-    const result = (async () => {
-      const title = normalizeRecord(song.title), credit = normalizeRecord(song.film);
-      for (const term of searchVariants(song.title + ' ' + song.film)) {
-        const query = new URLSearchParams({ term, country: 'FR', entity: 'song', limit: '15' });
-        const response = await fetch('https://itunes.apple.com/search?' + query, { signal: AbortSignal.timeout(4500) });
-        if (!response.ok) throw new Error('Catalogue indisponible');
-        const { results } = await response.json();
-        const match = results.find(hit => {
-          const track = normalizeRecord(hit.trackName);
-          const credits = ' ' + normalizeRecord([hit.artistName, hit.collectionName, hit.trackName].join(' ')) + ' ';
-          return (track === title || track.startsWith(title + ' ')) && credit && credits.includes(' ' + credit + ' ');
-        });
-        if (match) return { artist: match.artistName, cover: match.artworkUrl100 };
-      }
-      return {};
-    })();
+    const result = findSongRecord(song);
     entry = { until: Date.now() + 86400000, result };
     recordCache.set(song.id, entry);
   }
-  try { res.json(await entry.result); }
+  try {
+    const record = await entry.result;
+    if (!record.cover) entry.until = Math.min(entry.until, Date.now() + 60000);
+    res.json(record);
+  }
   catch { entry.until = Date.now() + 60000; res.status(503).json({}); }
 });
 app.get('/api/library', (_req, res) => res.json(library.get()));
