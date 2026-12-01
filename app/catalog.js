@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { BACKGROUND_EXT, BACKGROUND_FILE, receiveBackground, youtubeId } from './background.js';
 import { songKey } from './library.js';
 import { bedEnd } from './timing.js';
+import { editLyrics } from './lyrics-edit.js';
 
 const MEDIA_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const mediaOf = (clipId) => clipId.split('__')[0];
@@ -64,16 +65,10 @@ export function createCatalog({ content, contentFile, library, clipsDir, worksho
     const clip = content.find((c) => c.id === req.params.clipId);
     const title = String(req.body?.title ?? clip.title).trim().slice(0, 80), film = String(req.body?.film ?? clip.film).trim().slice(0, 80);
     if (!title || !film) return res.status(400).json({ error: 'Indiquez le titre et l’artiste (ou le film).' });
-    // paroles corrigées et découpées à la main : une liste de lignes, autant de mots qu'avant (le minutage reste)
-    const lyrics = req.body?.lyrics;
-    if (lyrics !== undefined) {
-      const flat = Array.isArray(lyrics) && lyrics.every((l) => Array.isArray(l) && l.length) ? lyrics.flat() : null;
-      if (!flat || flat.length !== clip.words.length || !flat.every((x) => typeof x === 'string' && x.trim() && x.length <= 80 && !/\s/.test(x.trim())))
-        return res.status(400).json({ error: `Les paroles doivent garder ${clip.words.length} mots.` });
-      const starts = new Set(); let n = 0;
-      for (const l of lyrics) { starts.add(n); n += l.length; }
-      clip.words.forEach((w, i) => { w.x = flat[i].trim(); if (starts.has(i)) w.br = true; else delete w.br; });
-      clip.answer = clip.words.filter((w) => w.gap).map((w) => w.x).join(' ');
+    if (req.body?.lyricText !== undefined) {
+      try { clip.words = editLyrics(clip.words, req.body.lyricText); }
+      catch (error) { return res.status(400).json({ error: error.message }); }
+      clip.answer = clip.words.filter(w => w.gap).map(w => w.x).join(' ');
     }
     const oldKey = songKey(clip);
     Object.assign(clip, { title, film, updatedAt: Date.now() });

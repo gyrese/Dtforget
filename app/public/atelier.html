@@ -319,7 +319,7 @@ kbd{font:700 12px var(--f-mono);border:1px solid var(--rule-strong);border-botto
     <div class="fields" style="margin-top:0"><label>Titre de la chanson<input type="text" id="edit-title" maxlength="80" required autocomplete="off"></label><label>Artiste ou film<input type="text" id="edit-film" maxlength="80" required autocomplete="off"></label></div>
     <label>Paroles à l’écran
       <textarea id="edit-lyrics" spellcheck="false" rows="8" style="font-size:14px;line-height:1.5"></textarea>
-      <small class="note">Une ligne ici = une ligne à l’écran : passez à la ligne où vous voulez couper. Vous pouvez corriger l’orthographe, mais gardez le même nombre de mots (chaque mot garde son moment dans la chanson). Les mots à deviner sont entre crochets.</small>
+      <small class="note">Une ligne ici = une ligne à l’écran. Ajoutez, supprimez ou corrigez des mots : leur calage est adapté automatiquement. Gardez les mots à deviner entre crochets, y compris les mots ajoutés dans la réponse. Les corrections sont envoyées au serveur relié à l’enregistrement.</small>
     </label>
     <fieldset class="checks" id="edit-lists"><legend>Listes</legend></fieldset>
     <label>Fond en jeu
@@ -1599,12 +1599,6 @@ function lyricsText(words) {
   });
   return out;
 }
-function lyricsLines(c) {
-  const lines = $('edit-lyrics').value.split('\n').map((l) => l.replace(/[[\]]/g, ' ').split(/\s+/).filter(Boolean)).filter((l) => l.length);
-  const n = lines.flat().length;
-  if (n !== c.words.length) throw new Error('Les paroles doivent garder ' + c.words.length + ' mots (il y en a ' + n + ').');
-  return lines;
-}
 let editCut = null;
 $('edit-dialog').addEventListener('close', () => { stopSourcePreview(); endTap(); });
 $('edit-form').onsubmit = async (e) => {
@@ -1616,8 +1610,8 @@ $('edit-form').onsubmit = async (e) => {
   try {
     const lists = [...$('edit-lists').querySelectorAll('input:checked')].map((x) => x.value);
     const known = (lib.online?.lists || []).filter((l) => lists.includes(l.id));
-    const lyrics = c.words?.length && $('edit-lyrics').value !== lyricsText(c.words) ? lyricsLines(c) : undefined;
-    await api('/library/' + encodeURIComponent(c.id), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: $('edit-title').value, film: $('edit-film').value, lists, known, lyrics }) });
+    const lyricText = c.words?.length && $('edit-lyrics').value !== lyricsText(c.words) ? $('edit-lyrics').value : undefined;
+    await api('/library/' + encodeURIComponent(c.id), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: $('edit-title').value, film: $('edit-film').value, lists, known, lyricText }) });
     const bgPost = (body) => api('/library/' + encodeURIComponent(c.id) + '/background', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     if (editBg.value === 'file') {
       const f = $('edit-file').files[0];
@@ -1639,7 +1633,7 @@ $('edit-form').onsubmit = async (e) => {
       }
     }
     // si un serveur en ligne est relié, la modification y part tout de suite
-    if (lib.online && !(await publish(save, $('edit-status'), [c.id]))) { showLibrary(); save.disabled = false; return; }
+    if (lib.publish && !(await publish(save, $('edit-status'), [c.id]))) { $('edit-status').textContent = 'Enregistré sur ce PC. Synchronisation à réessayer : ' + $('edit-status').textContent; save.disabled = false; return; }
     $('edit-dialog').close();
     showLibrary();
   } catch (error) { $('edit-status').textContent = error.message; }

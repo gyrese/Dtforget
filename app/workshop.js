@@ -1,3 +1,4 @@
+import { editLyrics } from './lyrics-edit.js';
 // Atelier d'ajout de média : envoi du fichier, analyse (worker Python du spike), paroles, choix du trou, extrait.
 import express from 'express';
 import { searchVariants } from './search-text.js';
@@ -214,11 +215,8 @@ export function createWorkshop({ dataDir, content, contentFile, library, runner,
       const clip = { id: clipId, film, title, audio: `/media/${clipId}.mp3?v=${Date.now()}`, cutAt: built.cutAt, revealAt: built.revealAt, revealDur: built.revealDur, bedEnd: built.bedEnd, sourceStart: built.sourceStart, sourceEnd: built.sourceEnd, lyricsOffset: built.lyricsOffset ?? 0, words: built.words, answer: built.answer, updatedAt: Date.now() };
       // paroles corrigées ou découpées à la main dans la bibliothèque : gardées si le passage reste le même
       if (replace?.id === clipId && replace.words?.some((w) => w.br)) {
-        const original = new Map(replace.words.map((w, i) => [w.sourceIndex ?? last - (replace.words.length - 1 - i), w]));
-        clip.words = clip.words.map((w, i) => {
-          const edited = original.get(w.sourceIndex ?? last - (clip.words.length - 1 - i));
-          return edited ? { ...w, x: edited.x, ...(edited.br ? { br: true } : {}) } : w;
-        });
+        const text = replace.words.map((w, i) => (i ? (w.br ? '\n' : ' ') : '') + (w.gap ? '[' + w.x + ']' : w.x)).join('');
+        clip.words = editLyrics(clip.words, text);
         clip.answer = replace.answer;
       }
       // l'ancien extrait disparaît d'ici ; à l'envoi, il est aussi retiré du serveur en ligne
