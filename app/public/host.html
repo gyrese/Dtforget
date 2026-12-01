@@ -267,7 +267,9 @@ $("next").onclick = () => {
 document.addEventListener("keydown", (e) => { if ($("s-reveal").classList.contains("on") && !$("next").disabled && (e.key === "ArrowRight" || e.key === "PageDown")) $("next").click(); });
 socket.on("remote:start", () => { if (!$("start").disabled) $("start").click(); });
 
+let introBackgroundRevision = 0;
 function renderIntro({ round, total, film, title }) {
+  const revision = ++introBackgroundRevision;
   hostRound = round;
   $("intro-round").textContent = "Manche " + round + " / " + total;
   $("intro-title").textContent = title;
@@ -276,8 +278,18 @@ function renderIntro({ round, total, film, title }) {
   $("play-film").textContent = film + " · " + title;
   $("rev-round").textContent = "Révélation · manche " + round + " / " + total;
   show("s-intro");
-  // entre deux chansons : l'image de la série en fond, assombrie comme pendant la manche
-  if (roomCover) background.set({ background: null }, roomCover);
+  const seriesCover = roomCover;
+  background.set({ background: null }, seriesCover);
+  const id = JSON.stringify([film, title]);
+  if (!records.has(id)) {
+    records.set(id, fetch('/api/song-record?' + new URLSearchParams({ id }))
+      .then(response => response.ok ? response.json() : {})
+      .catch(() => { records.delete(id); return {}; }));
+  }
+  records.get(id).then(({ cover }) => {
+    if (!cover || revision !== introBackgroundRevision || !$("s-intro").classList.contains("on")) return;
+    background.set({ background: { type: 'image', url: cover } }, seriesCover);
+  });
 }
 socket.on("round:intro", renderIntro);
 
